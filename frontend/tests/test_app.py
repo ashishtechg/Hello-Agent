@@ -23,6 +23,16 @@ class FrontendAppTests(unittest.TestCase):
         self.assertEqual(len(app.info), 1)
         self.assertFalse(app.exception)
 
+    def test_chat_is_disabled_until_demo_access_code_is_entered(self) -> None:
+        app = self.create_app().run()
+
+        self.assertTrue(app.chat_input[0].disabled)
+        self.assertIn(
+            "Enter the demo access code to ask questions.",
+            [element.value for element in app.info],
+        )
+        self.assertFalse(app.exception)
+
     @patch.dict(os.environ, {"BACKEND_API_URL": "http://api.example.test/"})
     @patch("requests.post")
     def test_question_is_sent_and_answer_is_displayed(self, post: unittest.mock.Mock) -> None:
@@ -31,11 +41,13 @@ class FrontendAppTests(unittest.TestCase):
             json=lambda: {"answer": "Standard delivery takes three days."},
         )
         app = self.create_app().run()
+        app.text_input[0].set_value("test-demo-code").run()
 
         app.chat_input[0].set_value("How long is standard delivery?").run()
 
         post.assert_called_once_with(
             "http://api.example.test/api/ask",
+            headers={"Authorization": "Bearer test-demo-code"},
             data={
                 "question": "How long is standard delivery?",
                 "include_samples": "true",
@@ -58,6 +70,7 @@ class FrontendAppTests(unittest.TestCase):
             json=lambda: {"detail": "The CSV file is invalid."},
         )
         app = self.create_app().run()
+        app.text_input[0].set_value("test-demo-code").run()
 
         app.chat_input[0].set_value("Look up an answer").run()
 
@@ -72,6 +85,7 @@ class FrontendAppTests(unittest.TestCase):
         self, post: unittest.mock.Mock
     ) -> None:
         app = self.create_app().run()
+        app.text_input[0].set_value("test-demo-code").run()
 
         app.chat_input[0].set_value("Look up an answer").run()
 
@@ -90,6 +104,7 @@ class FrontendAppTests(unittest.TestCase):
             json=lambda: {"unexpected": "shape"},
         )
         app = self.create_app().run()
+        app.text_input[0].set_value("test-demo-code").run()
 
         app.chat_input[0].set_value("Look up an answer").run()
 

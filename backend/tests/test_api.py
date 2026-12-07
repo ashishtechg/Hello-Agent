@@ -4,12 +4,13 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import app, ask_rate_limiter
 
 
 class AskEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(app)
+        ask_rate_limiter.reset()
 
     def test_health_endpoint(self) -> None:
         response = self.client.get("/health")
@@ -31,10 +32,17 @@ class AskEndpointTests(unittest.TestCase):
         self.assertEqual(files_schema["items"], {"type": "string", "format": "binary"})
 
     def test_asks_about_uploaded_csv(self) -> None:
-        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+        with patch.dict(
+            os.environ,
+            {
+                "DEMO_ACCESS_CODE": "test-demo-code",
+                "OPENROUTER_API_KEY": "test-key",
+            },
+        ):
             with patch("app.main.answer_question", return_value="Three business days.") as ask:
                 response = self.client.post(
                     "/api/ask",
+                    headers={"Authorization": "Bearer test-demo-code"},
                     data={
                         "question": "How long is shipping?",
                         "include_samples": "false",
@@ -53,11 +61,72 @@ class AskEndpointTests(unittest.TestCase):
         self.assertEqual(response.json()["rows_loaded"], 1)
         ask.assert_called_once()
 
+    def test_requires_demo_access_code(self) -> None:
+        with patch.dict(os.environ, {"DEMO_ACCESS_CODE": "test-demo-code"}):
+            response = self.client.post(
+                "/api/ask",
+                headers={"Authorization": "Bearer wrong-code"},
+                data={"question": "How long is shipping?"},
+            )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_fails_closed_when_demo_access_code_is_not_configured(self) -> None:
+        with patch.dict(os.environ, {"DEMO_ACCESS_CODE": ""}):
+            response = self.client.post(
+                "/api/ask",
+                headers={"Authorization": "Bearer test-demo-code"},
+                data={"question": "How long is shipping?"},
+            )
+
+        self.assertEqual(response.status_code, 503)
+
+    def test_rate_limits_requests_globally(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "DEMO_ACCESS_CODE": "test-demo-code",
+                "OPENROUTER_API_KEY": "test-key",
+            },
+        ):
+            with patch(
+                "app.main.answer_question",
+                return_value="Three business days.",
+            ) as ask:
+                responses = [
+                    self.client.post(
+                        "/api/ask",
+                        headers={"Authorization": "Bearer test-demo-code"},
+                        data={
+                            "question": "How long is shipping?",
+                            "include_samples": "false",
+                        },
+                        files=[
+                            (
+                                "files",
+                                (
+                                    "shipping.csv",
+                                    b"Category,Answer\nShipping,3 days\n",
+                                    "text/csv",
+                                ),
+                            )
+                        ],
+                    )
+                    for _ in range(6)
+                ]
+
+        self.assertEqual([response.status_code for response in responses[:5]], [200] * 5)
+        self.assertEqual(responses[5].status_code, 429)
+        self.assertIn("Retry-After", responses[5].headers)
+        self.assertEqual(ask.call_count, 5)
+
     def test_rejects_request_without_data(self) -> None:
-        response = self.client.post(
-            "/api/ask",
-            data={"question": "How long is shipping?", "include_samples": "false"},
-        )
+        with patch.dict(os.environ, {"DEMO_ACCESS_CODE": "test-demo-code"}):
+            response = self.client.post(
+                "/api/ask",
+                headers={"Authorization": "Bearer test-demo-code"},
+                data={"question": "How long is shipping?", "include_samples": "false"},
+            )
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("Upload one or more CSV files", response.json()["detail"])

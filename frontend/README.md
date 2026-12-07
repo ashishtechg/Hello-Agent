@@ -16,7 +16,17 @@ streamlit run app.py
 
 The app connects to `http://localhost:8000` by default. To use another backend
 instance, set `BACKEND_API_URL` in the environment where Streamlit runs; the
-backend URL is not exposed as an editable setting in the app.
+backend URL is not exposed as an editable setting in the app. In Streamlit
+Community Cloud, configure it as a secret:
+
+```toml
+BACKEND_API_URL = "https://your-backend.example.com"
+```
+
+The sidebar includes a password-style field for the backend's shared demo
+access code. Set the same `DEMO_ACCESS_CODE` value in the backend environment;
+the frontend sends the visitor-provided code as a bearer token over HTTPS.
+Do not configure the model provider key in the frontend.
 
 ## Run frontend tests
 

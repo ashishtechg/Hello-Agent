@@ -3,4 +3,7 @@
 __pycache__/
 .pytest_cache/
 *.py[cod]
+Enterprise/*
 Enterprise/HelloAI/enterprise-reference-notes.md
+LinkedInPost/*
+learnings/*
