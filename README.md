@@ -15,7 +15,7 @@ implementation is maintained in the backend and frontend directories:
 - [Hello Agent business requirements](./docs/business-requirements.md)
 - [Specification-driven development](./docs/specification-driven-development.md)
 - [Architecture decision records](./docs/adr/README.md)
-- [Development learnings](./learnings/README.md)
+
 
 The architecture guide describes how the current code works, including the
 request flow, CSV matching, agent and model responsibilities, API contract,
