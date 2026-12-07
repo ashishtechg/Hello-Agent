@@ -2,6 +2,18 @@ import os
 
 import requests
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
+
+
+def backend_api_url() -> str:
+    configured_url = os.getenv("BACKEND_API_URL")
+    if configured_url:
+        return configured_url.rstrip("/")
+
+    try:
+        return st.secrets.get("BACKEND_API_URL", "http://localhost:8000").rstrip("/")
+    except StreamlitSecretNotFoundError:
+        return "http://localhost:8000"
 
 st.set_page_config(page_title="Hello Agent", page_icon="💬", layout="centered")
 st.title("Hello Agent")
@@ -9,6 +21,7 @@ st.caption("Ask questions about your CSV files and get answers grounded in their
 
 with st.sidebar:
     st.header("Your data")
+    access_code = st.text_input("Demo access code", type="password")
     include_samples = st.checkbox("Include the example datasets", value=True)
     uploads = st.file_uploader(
         "Upload CSV files",
@@ -28,8 +41,13 @@ for message in st.session_state.messages:
 has_data = include_samples or bool(uploads)
 if not has_data:
     st.info("Enable the example datasets or upload at least one CSV to get started.")
+elif not access_code.strip():
+    st.info("Enter the demo access code to ask questions.")
 
-question = st.chat_input("Ask a question about your CSV data", disabled=not has_data)
+question = st.chat_input(
+    "Ask a question about your CSV data",
+    disabled=not has_data or not access_code.strip(),
+)
 if question:
     st.session_state.messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
@@ -48,7 +66,8 @@ if question:
         with st.spinner("Searching your CSV data..."):
             try:
                 response = requests.post(
-                    f"{os.getenv('BACKEND_API_URL', 'http://localhost:8000').rstrip('/')}/api/ask",
+                    f"{backend_api_url()}/api/ask",
+                    headers={"Authorization": f"Bearer {access_code.strip()}"},
                     data=form_data,
                     files=multipart_files or None,
                     timeout=(5, 120),

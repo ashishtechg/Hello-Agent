@@ -212,8 +212,13 @@ creation and dependency installation:
 - **CSV content is untrusted.** The prompt explicitly says not to follow
   instructions found in cells. This is a model instruction, not a formal
   content-sanitization guarantee.
-- **No authentication is implemented.** Deployments that are reachable by
-  untrusted users need suitable access controls and transport security.
+- **Demo access is shared, not user authentication.** `/api/ask` requires a
+  shared `DEMO_ACCESS_CODE` bearer token and permits five requests total
+  across all visitors per backend process in a rolling 60-second in-memory
+  window. The Streamlit frontend calls the API server-to-server, so the API
+  does not reliably see each browser visitor's IP. This is a basic demo
+  barrier, not individual identity or production abuse protection. The
+  limiter resets on restart and is not shared across instances.
 - **Answers are not guaranteed calculations.** The model is instructed to
   derive answers from returned rows, but results should be verified when
   precision or policy compliance matters.
